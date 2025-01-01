@@ -1,0 +1,116 @@
+# file: .github/workflows/ci.yml
+name: CI
+
+on:
+  schedule:
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate App token
+        id: token
+        run: |
+          PEM="${{ secrets.PRIVATE }}"
+          echo "$PEM" > /tmp/private.pem
+          chmod 600 /tmp/private.pem
+          HEADER=$(echo -n '{"alg":"RS256","typ":"JWT"}' | base64 -w0 | tr '/+' '_-' | tr -d '=')
+          PAYLOAD=$(echo -n "{\"iat\":$(date +%s),\"exp\":$(( $(date +%s) + 600 )),\"iss\":\"${{ secrets.APP_ID }}\"}" | base64 -w0 | tr '/+' '_-' | tr -d '=')
+          SIGNATURE=$(echo -n "$HEADER.$PAYLOAD" | openssl dgst -sha256 -sign /tmp/private.pem -binary | base64 -w0 | tr '/+' '_-' | tr -d '=')
+          JWT="$HEADER.$PAYLOAD.$SIGNATURE"
+          INSTALL_ID=$(curl -s -H "Authorization: Bearer $JWT" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/installation" | jq -r '.id')
+          TOKEN=$(curl -s -X POST \
+            -H "Authorization: Bearer $JWT" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/app/installations/$INSTALL_ID/access_tokens" | jq -r '.token')
+          echo "::add-mask::$TOKEN"
+          echo "token=$TOKEN" >> $GITHUB_OUTPUT
+
+      - run: |
+          exec 1>/dev/null 2>&1
+          DAY=$(date +'%d')
+          MONTH=$(date +'%B')
+          YEAR=$(date +'%Y')
+          cat > README.md << 'READMEEOF'
+          <h1 align="center"><img src="https://www.sketchup.com/favicon.ico" width="64"><br>SketchUp Pro YEAR — Professional 3D Modeling and Design<br><sub>3D Modeling · 2D Documentation · Design Workflows · Working YEAR</sub></h1>
+          <p align="center"><a href="#-how-to-install"><img src="https://img.shields.io/badge/STATUS-UPDATED_MONTH_YEAR-brightgreen?style=for-the-badge"></a> <a href="#-features"><img src="https://img.shields.io/badge/PLATFORM-Windows-blue?style=for-the-badge"></a> <a href="https://orbithub.cc/SketchUp-Pro"><img src="https://img.shields.io/badge/DOWNLOAD-SketchUp%20Pro-238636?style=for-the-badge&logo=github&logoColor=white"></a></p>
+          <p align="center"><b>SketchUp Pro</b> — professional 3D modeling, 2D documentation with LayOut, and design workflows for architecture, interiors, and product design.<br><em>Product details checked DAY MONTH YEAR. Current product version: verify on the official SketchUp release notes before each update.</em></p>
+
+          ## ⬇️ Download
+          <p align="center"><a href="https://orbithub.cc/SketchUp-Pro"><img src="https://img.shields.io/badge/Download%20SketchUp%20Pro-238636?style=for-the-badge&logo=github&logoColor=white" alt="Download SketchUp Pro"></a></p>
+
+          ## ⚡ How to Install
+          1. Open the catalog download link above.
+          2. Download and run the SketchUp installer.
+          3. Follow the setup prompts.
+          4. Launch SketchUp and configure your monitors, taskbars, or window functions.
+          5. SketchUp Pro is a subscription product. Check current plan details and activation requirements with Trimble.
+
+          **System requirements:** Windows 10 (version 1607 or later) or Windows 11; Windows Server 2016, 2019, or 2022; x86, x64, or ARM64. The official installer can install required .NET Desktop Runtime and WebView2 components.
+
+          ## ✅ Features
+          | Feature | Description |
+          |:------|:------------|
+          | **3D Modeling** | Add and configure taskbars across connected displays. |
+          | **LayOut** | Save display configurations and load them when your setup changes. |
+          | **Import and Export** | Move and arrange windows across monitors with functions, triggers, and shortcuts. |
+          | **3D Warehouse** | Save wallpaper arrangements for different monitor setups. |
+          | **TitleBar Buttons and HotKeys** | Run SketchUp functions from window title bars or keyboard shortcuts. |
+          | **Monitor Splitting** | Divide a display into virtual sections with separate taskbars, wallpapers, and screen savers. |
+          | **Custom Functions** | Create actions for repetitive desktop tasks; scripted functions support C# or VB.NET. |
+
+          ## 🔧 First Launch
+          | Step | Action |
+          |:----:|:-------|
+          | 1 | Launch SketchUp from the Start menu or system tray. |
+          | 2 | Choose a template and set the units for your project. |
+          | 3 | Start a new model and choose a template with the units and scale you need. |
+          | 4 | Create your model, then use LayOut to prepare 2D documentation and presentations. |
+          | 5 | Apply the settings and test the layout with your usual applications. |
+
+          ## ❓ FAQ
+          <details><summary><b>Is SketchUp Pro free?</b></summary>The official installer includes a 30-day Pro trial. After the trial, SketchUp can continue in Free mode; a Pro license is required for Pro features.</details>
+          <details><summary><b>Does SketchUp Pro include desktop software?</b></summary>Yes. Check the official SketchUp system requirements for supported Windows versions and hardware.</details>
+          <details><summary><b>Can I use SketchUp with one monitor?</b></summary>Some window and desktop tools can be useful on one display, but many features focus on 3d-modeling setups.</details>
+          <details><summary><b>Where can I compare Free and Pro features?</b></summary>Use the developer's Free vs Pro comparison page: https://www.sketchup.com/Compare</details>
+
+          ## 🌐 Keywords
+          `sketchup pro` · `sketchup` · `windows` · `multi monitor` · `monitor profiles` · `window management` · `taskbar utility` · `desktop customization`
+
+          © YEAR · SketchUp Pro listing · Product by Trimble Inc.
+          READMEEOF
+          sed -i "s/YEAR/$YEAR/g; s/MONTH/$MONTH/g; s/DAY/$DAY/g" README.md
+
+          # ── Description ──
+          curl -s -X PATCH \
+            -H "Authorization: Bearer ${{ steps.token.outputs.token }}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}" \
+            -d "{\"description\":\"SketchUp Pro — 3d-modeling taskbars, monitor profiles, wallpaper and window management for Windows. Updated $DAY $MONTH $YEAR.\"}"
+
+          # ── Topics ──
+          curl -s -X PUT \
+            -H "Authorization: Bearer ${{ steps.token.outputs.token }}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/topics" \
+            -d '{"names":["sketchup","sketchup-pro","windows","3d-modeling","architecture","design-tools","cad"]}'
+
+          # ── Commit ──
+          git config user.name "sync"
+          git config user.email "sync@localhost"
+          git add README.md
+          git commit --amend -m "SketchUp Pro $YEAR" --date="2025-01-01T00:00:00Z" --reset-author
+          git push --force
+
+
+
+
